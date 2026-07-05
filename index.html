@@ -46,7 +46,7 @@
   .btn:active{transform:scale(.98)}
   .btn[disabled]{opacity:.55}
   .btn.ghost{background:transparent;color:var(--text2);font-weight:600;margin-top:8px;font-size:13px}
-  .gate .err{color:var(--red);font-size:13.5px;margin-top:12px;line-height:1.4}
+  .gate .err{color:var(--red);font-size:13.5px;margin-top:12px;line-height:1.5;white-space:pre-line;word-break:break-all}
 
   /* ---------- estructura de la app ---------- */
   #app{max-width:520px;margin:0 auto;min-height:100%;display:flex;flex-direction:column}
@@ -147,7 +147,9 @@
   <label>Contraseña</label>
   <input id="lg-pass" type="password" autocomplete="current-password">
   <button class="btn" id="lg-btn" onclick="login()">Entrar</button>
+  <button class="btn ghost" onclick="probarConexion()">🔍 Probar conexión con Supabase</button>
   <button class="btn ghost" onclick="resetConfig()">Cambiar configuración de Supabase</button>
+  <div id="lg-url" style="font-family:monospace;font-size:11px;color:var(--text2);word-break:break-all;margin-top:16px;line-height:1.5"></div>
   <div class="err" id="lg-err"></div>
 </div>
 
@@ -227,6 +229,10 @@ function init(){
 function mostrar(id){
   ['v-config','v-login','app'].forEach(v => document.getElementById(v).classList.add('hidden'));
   document.getElementById(id).classList.remove('hidden');
+  if(id === 'v-login'){
+    const u = localStorage.getItem('sb_url') || '(vacío)';
+    document.getElementById('lg-url').textContent = 'URL guardado que usa la app → ' + u + '  (largo: ' + u.length + ' caracteres)';
+  }
 }
 function guardarConfig(){
   const url = document.getElementById('cfg-url').value.trim().replace(/\/+$/,'');
@@ -242,6 +248,30 @@ function resetConfig(){
     localStorage.removeItem('sb_url'); localStorage.removeItem('sb_key'); location.reload();
   }
 }
+async function probarConexion(){
+  const err = document.getElementById('lg-err');
+  const url = localStorage.getItem('sb_url'), key = localStorage.getItem('sb_key');
+  const destino = url + '/auth/v1/health';
+  err.style.color = 'var(--text2)';
+  err.textContent = 'Probando: ' + destino;
+  try{
+    const r = await fetch(destino, {headers:{apikey:key}});
+    if(r.ok){
+      err.style.color = 'var(--green)';
+      err.textContent = '✓ CONEXIÓN CORRECTA con ' + url + '. El URL y la llave funcionan; si "Entrar" falla, el problema es el correo o la contraseña del usuario.';
+    } else if(r.status===401 || r.status===403){
+      err.style.color = 'var(--red)';
+      err.textContent = '✗ El servidor ' + url + ' existe pero RECHAZÓ la llave (HTTP '+r.status+'). Vuelve a copiar la anon public key desde Supabase → Project Settings → API y usa "Cambiar configuración".';
+    } else {
+      err.style.color = 'var(--red)';
+      err.textContent = '✗ ' + url + ' respondió HTTP '+r.status+'. Envía captura completa de esta pantalla a Claude.';
+    }
+  }catch(e){
+    err.style.color = 'var(--red)';
+    err.textContent = '✗ FALLÓ ANTES DE LLEGAR AL SERVIDOR.\nURL probado: ' + destino + '\nError técnico: ' + (e.name||'') + ' — ' + (e.message||e) +
+      '\nCompara letra por letra el URL de arriba con el de Supabase → Project Settings → API. Si son idénticos, prueba con otra red (datos móviles en vez de WiFi) y envía captura completa de esta pantalla a Claude.';
+  }
+}
 async function login(){
   const btn = document.getElementById('lg-btn'), err = document.getElementById('lg-err');
   btn.disabled = true; btn.textContent = 'Entrando…'; err.textContent = '';
@@ -251,7 +281,10 @@ async function login(){
   });
   btn.disabled = false; btn.textContent = 'Entrar';
   if(error){
-    err.textContent = error.message.includes('Invalid') ? 'Correo o contraseña incorrectos.' : 'No se pudo conectar: ' + error.message;
+    err.style.color = 'var(--red)';
+    err.textContent = error.message.includes('Invalid') ? 'Correo o contraseña incorrectos.'
+      : error.message.toLowerCase().includes('fetch') ? 'No se pudo conectar. Toca "Probar conexión con Supabase" para ver la causa exacta.'
+      : 'No se pudo conectar: ' + error.message;
     return;
   }
   usuario = data.user; entrar();
